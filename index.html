@@ -33,7 +33,7 @@ label{display:block;font-weight:700;margin-bottom:4px}
 #game{min-height:100%;display:flex;flex-direction:column}
 #bar{display:flex;gap:6px;padding:8px;background:var(--deep)}
 #players{display:flex;flex-wrap:wrap;gap:6px;flex:1}
-.pl{flex:1 1 72px;border-radius:12px;padding:5px 9px;background:var(--bg);line-height:1.25;font-size:14px}
+.pl{flex:1 1 60px;border-radius:12px;padding:5px 7px;background:var(--bg);line-height:1.25;font-size:14px}
 .pl b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pl.on{background:var(--gold);color:#3a2600}
 #play{width:100%;max-width:680px;margin:auto;padding:18px 16px 28px;text-align:center}
@@ -51,6 +51,9 @@ label{display:block;font-weight:700;margin-bottom:4px}
 #say{margin-top:20px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;text-align:left;align-items:end}
 #acts{margin-top:20px;display:grid;gap:10px}
 .reveal{margin-top:18px}
+button.card{width:100%;align-items:center;font:inherit}button.card[aria-pressed=true]{outline:4px solid var(--cream);outline-offset:2px}
+.card.two{background:#8fe0b0;box-shadow:0 5px 0 #4fa376;color:#0c3520}.card.three{background:#a9d4ff;box-shadow:0 5px 0 #6596c8;color:#0d2c4c}
+.all .card{min-height:84px;padding:10px 6px 8px;gap:3px}
 #past{margin-top:22px;color:#cfe6e8;font-size:16px}
 #past div{border-top:1px solid var(--lift);padding:6px 0;overflow-wrap:anywhere}
 #toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);width:max-content;max-width:min(92vw,520px);background:var(--cream);color:var(--ink);font-weight:800;padding:12px 18px;border-radius:14px;box-shadow:0 6px 20px #0007;z-index:9}
@@ -78,7 +81,7 @@ dialog .row{margin-top:16px}
     </g>
   </svg></div>
   <div class="box">
-    <p style="margin:0">Duas palavras na mesa. Você e seu par precisam pensar na mesma palavra para ligar as duas.</p>
+    <p style="margin:0">Duas palavras na mesa. Sem combinar, todos escrevem uma palavra que ligue as duas. Quem pensa igual ganha.</p>
     <div><label for="name">Seu nome</label><input id="name" maxlength="14" autocomplete="given-name" placeholder="Como vão ver você"></div>
     <button class="go" id="create">Criar partida</button>
     <div class="join"><div><label for="code">Código da sala</label><input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ex.: KTMPRA"></div><button id="enter">Entrar</button></div>
@@ -110,14 +113,14 @@ dialog .row{margin-top:16px}
 <div id="toast" role="alert" hidden></div>
 <dialog id="dlg"></dialog>
 <template id="rules"><h2>Como se joga</h2><ul>
-<li><b>Em dupla:</b> a cada vez jogam dois vizinhos. Cada um escolhe uma palavra da mão e põe na mesa.</li>
-<li><b>Um só pensamento:</b> sem combinar, os dois escrevem uma palavra que ligue as duas. Elas só aparecem quando ambos enviarem.</li>
-<li><b>Exemplo:</b> praia + noite. Se os dois escreverem “lua”, acertaram.</li>
-<li><b>Não bateu?</b> As duas palavras escritas viram o novo par. São três tentativas.</li>
-<li><b>Pontos para cada um da dupla:</b> 5 na primeira tentativa, 3 na segunda e 1 na terceira.</li>
-<li><b>Não vale</b> repetir palavra que já apareceu na mesma vez.</li>
-<li><b>Quase iguais:</b> acento e plural não atrapalham. Para casos como “gato” e “gata”, a família decide e toca em “Valeu como igual”.</li>
-</ul><p>Com 2 pessoas o jogo é cooperativo: tentem superar o próprio total.</p><div class="row"><button data-do="close">Entendi</button></div></template>
+<li><b>Na mesa:</b> a cada rodada, duas pessoas põem uma palavra da mão. Quem põe vai mudando.</li>
+<li><b>Todos respondem:</b> sem combinar, cada um escreve uma palavra que ligue as duas. As respostas só aparecem quando todos enviarem.</li>
+<li><b>Exemplo:</b> praia + noite. Saíram lua, lua, luau e estrela: quem escreveu “lua” pontua.</li>
+<li><b>Pontos:</b> 1 por pessoa que pensou igual a você. Se a mesa toda coincidir, mais 2 de bônus para cada um.</li>
+<li><b>Ninguém coincidiu?</b> As respostas de quem pôs as palavras viram o novo par. São até três tentativas.</li>
+<li><b>Não vale</b> repetir palavra que já apareceu na mesma rodada.</li>
+<li><b>Quase iguais:</b> acento e plural não atrapalham. Para casos como “gato” e “gata”, a família decide: toquem nas duas respostas para contar como iguais.</li>
+</ul><p>Com 2 pessoas o jogo é cooperativo: acertar vale 5, 3 ou 1 ponto, conforme a tentativa. Tentem superar o próprio total.</p><div class="row"><button data-do="close">Entendi</button></div></template>
 
 <script id="engine">
 // Regras, sem nada de tela. Tudo sai da semente, então dois aparelhos que avancem juntos chegam ao mesmo estado.
@@ -131,17 +134,27 @@ function same(a,b){const x=norm(a),y=norm(b);if(!x||!y)return false;
   if(x===y){const l=w=>w.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]/gu,''),m=w=>l(w)!==x;return !(m(a)&&m(b)&&l(a)!==l(b))} // avó ≠ avô, mas avo = avó
   return plural(x,y)||plural(y,x)}
 const total=n=>n<3?8:n===3?9:n*2;
+const BONUS=2; // a mesa toda pensou igual
 const duo=g=>[g.turn%g.players.length,(g.turn+1)%g.players.length];
+const all=g=>g.players.length>2; // com 3 ou mais, a mesa inteira responde
+const resp=g=>all(g)?g.players.map((_,i)=>(g.turn+i)%g.players.length):duo(g); // os dois primeiros são quem pôs as palavras
+const ready=g=>g.cards.length===2;
 const key=g=>[g.seed,g.turn,g.said.length].join('.');
-const onTable=g=>g.said.length?g.said[g.said.length-1]:g.cards;
+const onTable=g=>g.said.length?g.said[g.said.length-1].slice(0,2):g.cards;
+// Grupo de cada resposta; eq traz os pares que a mesa decidiu contar como iguais.
+function groups(w,eq=[]){const a=w.map((_,i)=>i),join=(i,j)=>{const x=a[i],y=a[j];a.forEach((v,k)=>{if(v===y)a[k]=x})};w.forEach((x,i)=>w.forEach((y,j)=>{if(i<j&&same(x,y))join(i,j)}));for(const[i,j]of eq)if(i in a&&j in a)join(i,j);return a}
+const mates=a=>a.map(x=>a.filter(y=>y===x).length-1);
+function prize(g,w){const m=mates(groups(w,g.eq)),full=m[0]===w.length-1;return all(g)?m.map(x=>x+(full?BONUS:0)):m.map(x=>x?PTS[g.said.length]:0)}
+function glue(g,i,j){const n=structuredClone(g);n.rev++;n.eq=[...(g.eq||[]),[i,j]];return n}
+function unglue(g){const n=structuredClone(g);n.rev++;n.eq=[];return n}
 const used=g=>[...g.cards,...g.said.flat()];
 function deal(prev,players,seed){const d=deck(seed);return{host:prev.host,rev:prev.rev+1,phase:'play',seed,players,hands:players.map((_,i)=>d.slice(i*HAND,i*HAND+HAND)),pos:players.length*HAND,scores:players.map(()=>0),turn:0,cards:[],said:[],hist:[]}}
 function pick(g,who,card){const at=duo(g)[g.cards.length];if(g.phase!=='play'||at!==who||!g.hands[who].includes(card))return null;
   const n=structuredClone(g),d=deck(g.seed);n.rev++;n.cards.push(WORDS[card]);n.hands[who]=n.hands[who].map(c=>c===card?d[n.pos%d.length]:c);n.pos++;return n}
-function close(g,said,pts){const n=structuredClone(g);n.rev++;for(const i of duo(g))n.scores[i]+=pts;n.hist.push({duo:duo(g),cards:g.cards,said,pts});n.turn++;n.cards=[];n.said=[];if(n.turn>=total(n.players.length))n.phase='over';return n}
-function advance(g,pair,ok){const said=[...g.said,pair];if(ok)return close(g,said,PTS[g.said.length]);
-  if(said.length===PTS.length)return close(g,said,0);const n=structuredClone(g);n.rev++;n.said=said;return n}
-const skip=g=>close(g,g.said,0);
+function close(g,said,won){const n=structuredClone(g);n.rev++;const who=resp(g);who.forEach((i,k)=>n.scores[i]+=won[k]||0);n.hist.push({who,cards:g.cards,said,won});n.eq=[];n.turn++;n.cards=[];n.said=[];if(n.turn>=total(n.players.length))n.phase='over';return n}
+function advance(g,w){const said=[...g.said,w],won=prize(g,w);if(won.some(x=>x)||said.length===PTS.length)return close(g,said,won);
+  const n=structuredClone(g);n.rev++;n.eq=[];n.said=said;return n}
+const skip=g=>close(g,g.said,[]);
 </script>
 <script src="mqtt.min.js"></script>
 <script>
@@ -171,7 +184,7 @@ const mem={get(k){try{return localStorage.getItem('medium-'+k)}catch{return null
 const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ',rnd=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>ABC[b%24]).join('');
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 let pid=mem.get('pid')||rnd(12);mem.set('pid',pid);
-let st=null,net=null,seats={},words={},code='',conn=0,asked=false,typing='',tt=0,ended=0,wait=0,dropped=0;
+let st=null,net=null,seats={},words={},code='',conn=0,asked=false,typing='',held=-1,heldKey='',tt=0,ended=0,wait=0,dropped=0;
 $('name').value=mem.get('name')||'';
 
 function toast(m,ms=4000){clearTimeout(tt);$('toast').textContent=m;$('toast').hidden=false;tt=setTimeout(()=>$('toast').hidden=true,ms)}
@@ -180,7 +193,8 @@ function dialog(h){$('dlg').innerHTML=h;if(!$('dlg').open)$('dlg').showModal();c
 const shut=()=>$('dlg').open&&$('dlg').close();
 const me=()=>st?.players?st.players.findIndex(p=>p.id===pid):-1;
 const list=()=>Object.values(seats).filter(s=>s&&s.pid&&s.name).sort((a,b)=>a.at-b.at);
-const nm=i=>i===me()?'você':st.players[i].name;
+const names=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' e '+a.at(-1);
+const n1=(n,a,b)=>n+' '+(n===1?a:b);
 const Nm=i=>i===me()?'Você':st.players[i].name;
 
 async function open(c){leave(true);const id=++conn;code=c;const n=await room(c,(at,v)=>id===conn&&onMsg(at,v));if(id!==conn)return n.stop();net=n}
@@ -209,59 +223,66 @@ $('share').onclick=async()=>{const url=location.href.split('#')[0]+'#'+code,text
   try{await navigator.clipboard.writeText(text+'\n'+url);toast('Convite copiado. Cole no WhatsApp.')}catch{dialog(`<h2>Convite</h2><p style="overflow-wrap:anywhere">${esc(text)}<br>${esc(url)}</p><button data-do="close">Fechar</button>`)}};
 $('start').onclick=()=>{if(st?.phase==='lobby'&&list().length>1)send(deal(st,list().slice(0,6).map(s=>({id:s.pid,name:String(s.name).slice(0,14)})),seed()))};
 
-function said(g){const w=duo(g).map(i=>words[g.players[i].id]).map(w=>w&&w.k===key(g)?String(w.word).slice(0,30):null);return w}
+function said(g){const w=resp(g).map(i=>words[g.players[i].id]).map(w=>w&&w.k===key(g)?String(w.word).slice(0,30):null);return w}
 const card=(w,who,c='')=>`<div class="card ${c}"><div class="word">${esc(w)}</div><div class="who">${esc(who)}</div></div>`;
+const tap=(w,who,c,i)=>`<button data-tap="${i}" aria-pressed="${i===held}" class="card ${c}"><span class="word">${esc(w)}</span><span class="who">${esc(who)}</span></button>`;
 function draw(){
   if(st.phase==='lobby'){show('lobby');const l=list().slice(0,6),host=st.host===pid;$('roomcode').textContent=code;
     $('lobbyhelp').textContent=host?'Mande o convite e espere todos aparecerem na lista.':'Você entrou. Quem criou a sala toca em Começar.';
     $('seats').innerHTML=l.map(s=>`<li><span>${esc(s.name)}${s.pid===pid?' (você)':''}</span>${host&&s.pid!==pid?`<button data-kick="${esc(s.pid)}">Tirar</button>`:''}</li>`).join('');
     $('start').hidden=!host;$('start').disabled=l.length<2;return}
-  show('game');const g=st,m=me(),over=g.phase==='over',[a,b]=over?[-1,-1]:duo(g),n=g.players.length;
+  show('game');const g=st,m=me(),T=all(g),over=g.phase==='over',[a,b]=over?[-1,-1]:duo(g),n=g.players.length;
   if(m<0&&!asked){asked=true;dialog(`<h2>A partida já começou</h2><p>Quem é você?</p><div class="row">${g.players.map((p,i)=>`<button data-seat="${i}">${esc(p.name)}</button>`).join('')}<button data-do="close">Só assistir</button></div>`)}
-  $('players').innerHTML=g.players.map((p,i)=>`<div class="pl ${i===a||i===b?'on':''}"><b>${esc(p.name)}</b>${g.scores[i]} pts</div>`).join('');
+  $('players').innerHTML=g.players.map((p,i)=>`<div class="pl ${!over&&(ready(g)?resp(g).includes(i):i===a||i===b)?'on':''}"><b>${esc(p.name)}</b>${g.scores[i]} pts</div>`).join('');
   for(const x of ['table','hand','reveal','acts','past'])$(x).innerHTML='';
-  $('say').hidden=true;
+  $('say').hidden=true;$('play').classList.toggle('all',T);
   if(over){$('step').textContent='Fim de jogo';$('msg').textContent=result(g);$('acts').innerHTML='<button class="go" data-do="end">Ver o resumo</button><button data-do="again">Jogar de novo</button>';
     if(ended!==g.seed){ended=g.seed;summary()}return}
-  $('step').textContent=`Dupla ${g.turn+1} de ${total(n)}`+(g.cards.length===2?` · tentativa ${g.said.length+1} de ${PTS.length}`:'');
+  $('step').textContent=`Rodada ${g.turn+1} de ${total(n)}`+(g.cards.length===2?` · tentativa ${g.said.length+1} de ${PTS.length}`:'');
   if(g.cards.length<2){const who=[a,b][g.cards.length];
     $('table').innerHTML=(g.cards[0]?card(g.cards[0],Nm(a)):`<div class="card empty">${esc(Nm(a))}</div>`)+`<div class="card empty">${esc(Nm(b))}</div>`;
-    if(who===m){$('msg').textContent=g.cards.length?`${st.players[a].name} jogou “${g.cards[0]}”. Escolha a sua palavra.`:`Você joga com ${st.players[b].name}. Escolha uma palavra da sua mão.`;
+    if(who===m){$('msg').textContent=g.cards.length?`${st.players[a].name} jogou “${g.cards[0]}”. Escolha a sua palavra.`:T?'Escolha uma palavra da sua mão para pôr na mesa.':`Você joga com ${st.players[b].name}. Escolha uma palavra da sua mão.`;
       $('hand').innerHTML=g.hands[m].map(c=>`<button data-card="${+c}">${esc(WORDS[c])}</button>`).join('')}
     else $('msg').textContent=`${st.players[who].name} está escolhendo uma palavra.`;return}
-  const t=onTable(g),w=said(g),mine=m===a?0:m===b?1:-1;
+  const t=onTable(g),w=said(g),who=resp(g),mine=who.indexOf(m),left=who.filter((_,x)=>w[x]===null).map(i=>g.players[i].name);
   $('table').innerHTML=card(t[0],Nm(a))+card(t[1],Nm(b));
-  if(g.said.length)$('past').innerHTML=[g.cards,...g.said.slice(0,-1)].map(p=>`<div>${esc(p[0])} + ${esc(p[1])}</div>`).join('');
-  if(w[0]!==null&&w[1]!==null){const ok=same(w[0],w[1]),last=g.said.length===PTS.length-1,p=PTS[g.said.length];
-    $('reveal').innerHTML=card(w[0],Nm(a),ok?'hit':'new')+card(w[1],Nm(b),ok?'hit':'new');
-    $('msg').textContent=ok?`Mesma palavra! ${p} ${p>1?'pontos':'ponto'} para cada um.`:last?'Não foi dessa vez.':'Quase! Agora liguem estas duas.';
-    $('acts').innerHTML=`<button class="go" data-do="next" data-rev="${g.rev}">${ok||last?'Continuar':'Tentar de novo com as novas palavras'}</button>`+(ok?'':`<button data-do="ok" data-rev="${g.rev}">Valeu como igual</button>`);return}
-  if(mine<0){const miss=[a,b].filter((_,i)=>w[i]===null).map(i=>st.players[i].name);$('msg').textContent=`Esperando ${miss.join(' e ')}. Qual seria a sua palavra?`}
-  else if(w[mine]!==null)$('msg').textContent=`Você enviou “${w[mine]}”. Esperando ${st.players[mine?a:b].name}.`;
-  else{$('msg').textContent=`Pense como ${st.players[mine?a:b].name}, sem combinar.`+(w[1-mine]!==null?' A outra palavra já chegou.':'');
+  if(g.said.length)$('past').innerHTML=[g.cards,...g.said.slice(0,-1)].map(p=>`<div>${esc(p.join(' + '))}</div>`).join('');
+  if(!left.length){const won=prize(g,w),hit=won.some(x=>x),grp=groups(w,g.eq),ok=grp.every(x=>x===grp[0]),last=g.said.length===PTS.length-1,eq=(g.eq||[]).length,can=m>=0&&!ok;
+    if(heldKey!==key(g)+eq){heldKey=key(g)+eq;held=-1}
+    const first=grp.filter((x,i)=>won[i]&&grp.indexOf(x)===i); // cada grupo que coincidiu ganha a sua cor
+    $('reveal').innerHTML=who.map((i,x)=>{const c=won[x]?(first.indexOf(grp[x])%3?first.indexOf(grp[x])%3===1?'hit two':'hit three':'hit'):'new',l=Nm(i)+(T&&won[x]?' · +'+won[x]:'');return can?tap(w[x],l,c,x):card(w[x],l,c)}).join('');
+    $('msg').textContent=!T?(ok?`Mesma palavra! ${n1(won[0],'ponto','pontos')} para cada um.`:last?'Não foi dessa vez.':'Quase! Agora liguem estas duas.')
+      :ok?`A mesa toda pensou igual! ${won[0]} pontos para cada um.`:hit?first.map(x=>names(who.filter((_,i)=>grp[i]===x).sort((p,q)=>(q===m)-(p===m)).map(Nm))).join('; ')+(first.length>1?': palavras iguais!':' pensaram igual!'):last?'Ninguém coincidiu desta vez.':`Ninguém coincidiu. O novo par é “${w[0]}” e “${w[1]}”.`;
+    $('acts').innerHTML=`<button class="go" data-do="next" data-rev="${g.rev}">${hit||last?'Continuar':'Tentar de novo com o novo par'}</button>`+(can?`<p style="margin:0">${held<0?'Há respostas parecidas, como gato e gata? Toque nas duas para contar como iguais.':'Agora toque na outra resposta parecida.'}</p>`:'')+(eq&&m>=0?`<button data-do="unglue" data-rev="${g.rev}">Separar as que juntamos</button>`:'');return}
+  if(mine<0)$('msg').textContent=`Esperando ${names(left)}. Qual seria a sua palavra?`;
+  else if(w[mine]!==null)$('msg').textContent=`Você enviou “${w[mine]}”. Esperando ${names(left)}.`;
+  else{const n=who.length-left.length;$('msg').textContent=T?'Que palavra a mesa vai escrever? Sem combinar.'+(n?` ${n===1?'Já chegou':'Já chegaram'} ${n} de ${who.length}.`:''):`Pense como ${g.players[who[1-mine]].name}, sem combinar.`+(n?' A outra palavra já chegou.':'');
     $('say').hidden=false;if(typing!==key(g)){typing=key(g);$('w').value=''}}
 }
-$('say').onsubmit=e=>{e.preventDefault();const g=st,m=me(),v=$('w').value.trim().replace(/\s+/g,' ');if(!g||g.phase!=='play'||g.cards.length<2||!duo(g).includes(m)||words[pid]?.k===key(g))return;
+$('say').onsubmit=e=>{e.preventDefault();const g=st,m=me(),v=$('w').value.trim().replace(/\s+/g,' ');if(!g||g.phase!=='play'||!ready(g)||!resp(g).includes(m)||words[pid]?.k===key(g))return;
   if(!norm(v))return toast('Escreva uma palavra.');
-  if(used(g).some(x=>same(x,v)))return toast('Essa palavra já apareceu nesta vez. Pense em outra.');
+  if(used(g).some(x=>same(x,v)))return toast('Essa palavra já apareceu nesta rodada. Pense em outra.');
   $('toast').hidden=true;words[pid]={k:key(g),word:v};net.put('w/'+pid,words[pid]);$('w').blur();draw()};
 
 function result(g){if(g.players.length===2)return `Vocês fizeram ${g.scores[0]} de ${total(2)*PTS[0]} pontos.`;
-  const top=Math.max(...g.scores),win=g.players.filter((_,i)=>g.scores[i]===top).map(p=>p.name);return win.length===g.players.length?`Todos empataram com ${top} pontos.`:win.length>1?`Empate entre ${win.slice(0,-1).join(', ')} e ${win.at(-1)}, com ${top} pontos.`:`${win[0]} venceu com ${top} ${top===1?'ponto':'pontos'}!`}
-function chains(g){return g.hist.filter(h=>h.said.length).map(h=>`<div class="chain"><b>${esc(h.duo.map(i=>g.players[i].name).join(' e '))}: ${h.pts} ${h.pts===1?'ponto':'pontos'}</b><br>${[h.cards,...h.said].map(p=>esc(p[0]+' + '+p[1])).join(' → ')}</div>`).join('')}
+  const top=Math.max(0,...g.scores),win=g.players.filter((_,i)=>g.scores[i]===top).map(p=>p.name);return win.length===g.players.length?`Todos empataram com ${top} pontos.`:win.length>1?`Empate entre ${win.slice(0,-1).join(', ')} e ${win.at(-1)}, com ${top} pontos.`:`${win[0]} venceu com ${top} ${top===1?'ponto':'pontos'}!`}
+function chains(g){return g.hist.filter(h=>h.said.length).map((h,k)=>{const who=h.who||h.duo,won=h.won||who.map(()=>h.pts),hit=who.filter((_,i)=>won[i]).map(i=>g.players[i].name);
+  return `<div class="chain"><b>${!hit.length?'Ninguém coincidiu':hit.length===who.length&&won[0]>=who.length?esc(all(g)?'Todos iguais':'Mesma palavra'):esc(names(hit))+(hit.length>3?', em grupos':'')}</b><br>${[h.cards,...h.said].map(p=>esc(p.join(' + '))).join(' → ')}</div>`}).join('')}
 const board=g=>g.players.map((p,i)=>({p,s:g.scores[i]})).sort((x,y)=>y.s-x.s).map(x=>`<div class="res"><span>${esc(x.p.name)}</span><span>${x.s} pts</span></div>`).join('');
-function summary(){dialog(`<h2>${esc(result(st))}</h2>${st.players.length>2?board(st):''}<h2 style="margin-top:16px">Por onde vocês pensaram</h2>${chains(st)||'<p>Nenhuma dupla jogou.</p>'}<div class="row"><button data-do="again">Jogar de novo</button><button data-do="close">Fechar</button></div>`)}
-$('menu').onclick=()=>{const p=st.phase==='play';dialog(`<h2>Sala ${esc(code)}</h2>${board(st)}<div class="row"><button data-do="rules">Como se joga</button>${p&&me()>=0?`<button data-do="skip" data-rev="${st.rev}">Pular esta dupla</button>`:''}<button data-do="leave">Sair</button><button data-do="close">Voltar ao jogo</button></div>`)};
+function summary(){dialog(`<h2>${esc(result(st))}</h2>${st.players.length>2?board(st):''}<h2 style="margin-top:16px">Por onde vocês pensaram</h2>${chains(st)||'<p>Nenhuma rodada jogada.</p>'}<div class="row"><button data-do="again">Jogar de novo</button><button data-do="close">Fechar</button></div>`)}
+$('menu').onclick=()=>{const p=st.phase==='play';dialog(`<h2>Sala ${esc(code)}</h2>${board(st)}<div class="row"><button data-do="rules">Como se joga</button>${p&&me()>=0?`<button data-do="skip" data-rev="${st.rev}">Pular esta rodada</button>`:''}<button data-do="leave">Sair</button><button data-do="close">Voltar ao jogo</button></div>`)};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.kick&&net){net.put('s/'+d.kick,null);return}
   if(d.card)return send(pick(st,me(),+d.card));
+  if(d.tap){const i=+d.tap;if(st?.phase!=='play'||me()<0)return;if(held<0||held===i){held=held===i?-1:i;return draw()}const j=held;held=-1;return send(glue(st,j,i))}
   if(d.seat){pid=st.players[+d.seat].id;mem.set('pid',pid);shut();return draw()}
   const cur=st&&+d.rev===st.rev;
   switch(d.do){
     case'close':return shut();case'rules':return dialog($('rules').innerHTML);case'leave':return leave();case'end':return summary();
     case'again':shut();if(st?.phase==='over'&&me()>=0)send(deal(st,[...st.players.slice(1),st.players[0]],seed()));return;
-    case'skip':shut();return cur?send(skip(st)):toast('Essa dupla já tinha terminado.');
-    case'next':case'ok':{if(!cur)return;if(me()<0)return toast('Só quem está jogando pode avançar.');const w=said(st);if(w.includes(null))return;return send(advance(st,w,d.do==='ok'||same(w[0],w[1])))}}
+    case'skip':shut();return cur?send(skip(st)):toast('Essa rodada já tinha terminado.');
+    case'unglue':return cur&&me()>=0?send(unglue(st)):undefined;
+    case'next':{if(!cur)return;if(me()<0)return toast('Só quem está jogando pode avançar.');const w=said(st);if(w.includes(null))return;return send(advance(st,w))}}
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)net?.wake()});
 {const h=location.hash.slice(1).toUpperCase();if(/^[A-Z]{6}$/.test(h)){$('code').value=h;if($('name').value)$('enter').click();else{toast('Escreva seu nome e toque em Entrar.',7000);$('name').focus()}}}
